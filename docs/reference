@@ -1,0 +1,91 @@
+# System Architecture
+
+## Overview
+
+The Delta System implements a self-healing network control loop driven by the Structured Randomness Algorithm (SRA). The architecture is designed to be modular, separating decision logic (AI/SRA) from execution mechanisms (SDN/GNS3).
+
+## Component Diagram
+
+```mermaid
+graph TD
+    User[Operators / Dashboard] -->|HTTP REST| API[Main Server API]
+
+    subgraph Core_Engine ["Delta Core Engine"]
+        API --> SRA[SRA Algorithm Module]
+        SRA -->|Weights| AI1[AI Server 1: Autoencoder]
+        SRA -->|Weights| AI2[AI Server 2: Deep Autoencoder]
+        SRA -->|Weights| AI3[AI Server 3: Classifier]
+
+        AI1 -->|Decision| SRA
+        AI2 -->|Decision| SRA
+        AI3 -->|Decision| SRA
+
+        SRA -->|Final Decision| Exec[Decision Executor]
+    end
+
+    subgraph Interfaces ["Network Interfaces"]
+        Exec -->|Action| SDN[SDN Bridge (Ryu)]
+        Exec -->|Action| GNS3[GNS3 Client]
+
+        Metrics[Network Monitor] -->|Stats| AI1
+        Metrics -->|Stats| AI2
+        Metrics -->|Stats| AI3
+        Metrics -->|Stats| SRA
+    end
+
+    subgraph Infrastructure ["Simulated Infrastructure"]
+        SDN -->|OpenFlow| Switch[Virtual Switches]
+        GNS3 -->|API| Nodes[Network Nodes]
+        Nodes -.->|Traffic| Switch
+    end
+```
+
+## Data Flow Pipeline
+
+1.  **Metric Collection**: `network_monitor.py` polls GNS3/SDN periodically for telemetry (latency, loss, bandwidth).
+2.  **Anomaly Detection**: Metrics are fed into 3 independent PyTorch models (`ai_server.py`).
+    - AI-1: Reconstruction error (Autoencoder)
+    - AI-2: Deep feature analysis (Deep Autoencoder)
+    - AI-3: Supervised classification (Neural Net)
+3.  **SRA Processing**:
+    - Inputs: 3 AI decisions + Net Entropy.
+    - Processing: Adaptive $C_s$ calculation $\to$ Random Weighting $\to$ Deterministic Vote $\to$ Stochastic Perturbation.
+    - Output: Final Decision + Computed Delay.
+4.  **Execution**:
+    - `decision_executor.py` receives the command.
+    - Waits for $D_t$ (temporal delay).
+    - Routes command to SDN Bridge (flow modification) or GNS3 Client (node control).
+
+## Module Descriptions
+
+### Main Server (`main_server.py`)
+
+Central orchestrator. Initializes all subsystems, runs the main event loop, and exposes the REST API.
+
+### SRA Core (`sra_core.py`)
+
+Mathematical kernel implementing the Napoleon Algorithm.
+
+- **Responsibilities**: Entropy calculation, $C_s$ adaptation, Energy tracking, Decision fusion.
+- **Key Class**: `StructuredRandomnessAlgorithm`
+
+### AI Servers (`ai_server.py`)
+
+Encapsulates PyTorch models.
+
+- **Responsibilities**: Training, Inference, Model persistence (`.pt` files).
+- **Key Classes**: `AIServer1`, `AIServer2`, `AIServer3`
+
+### SDN Bridge (`sdn_bridge.py`)
+
+Translation layer for OpenFlow.
+
+- **Protocol**: REST (connecting to Ryu controller).
+- **Actions**: `add_flow` (drop/reroute/limit).
+
+### GNS3 Client (`gns3_client.py`)
+
+Translation layer for GNS3 API.
+
+- **Protocol**: HTTP REST.
+- **Actions**: `start_node`, `stop_node`, `link_control`.

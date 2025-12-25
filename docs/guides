@@ -1,0 +1,135 @@
+# Setting Up Custom SRA Servers in GNS3
+
+This guide explains how to build custom Docker-based AI servers for the Delta Project and integrate them into your GNS3 topology.
+
+## Prerequisites
+
+1.  **Docker Desktop** installed and running.
+2.  **GNS3** installed with **GNS3 VM** (recommended) or local server support.
+3.  **GNS3 Docker Support**: Ensure GNS3 can see your Docker images.
+
+---
+
+## Step 1: Build the Docker Image
+
+The Delta Project includes a `Dockerfile` to create a self-contained environment with all dependencies.
+
+1.  Open a terminal in the project root (where `Dockerfile` is located).
+2.  Build the image:
+
+```bash
+docker build -t delta-project:latest .
+```
+
+3.  Verify the image exists:
+
+```bash
+docker images | grep delta-project
+```
+
+---
+
+## Step 2: Import into GNS3
+
+1.  Open GNS3.
+2.  Go to **Preferences** -> **Docker** -> **Docker containers**.
+3.  Click **New**.
+4.  Select **Run this Docker container on the GNS3 VM** (if using VM) or **Local machine**.
+5.  Choose the image: `delta-project:latest`.
+6.  **Name**: `Delta-AI-Server`.
+7.  **Adapters**: Increase to `2` (one for management, one for data/sniffing).
+8.  **Start command**: `/bin/bash` (keeps the container running so you can SSH/exec into it).
+9.  Click **Finish**.
+
+---
+
+## Step 3: Add to Topology
+
+1.  Drag the `Delta-AI-Server` node from the **End Devices** list into your workspace.
+2.  Add **3 instances** for a full cluster (AI-Server-1, AI-Server-2, AI-Server-3).
+3.  Connect them to your **Management Switch** (Out-of-Band Network).
+
+---
+
+## Step 4: Network Configuration
+
+You need to assign static IPs to these servers so they can communicate with each other and the GNS3 host.
+
+### Option A: Edit Configuration in GNS3
+
+1.  Right-click a server -> **Edit config**.
+2.  Uncomment the lines for `eth0` (Management Interface).
+
+**AI-Server-1:**
+
+```
+auto eth0
+iface eth0 inet static
+	address 172.16.0.101
+	netmask 255.255.255.0
+	gateway 172.16.0.1
+```
+
+**AI-Server-2:**
+
+```
+auto eth0
+iface eth0 inet static
+	address 172.16.0.102
+	netmask 255.255.255.0
+	gateway 172.16.0.1
+```
+
+**AI-Server-3:**
+
+```
+auto eth0
+iface eth0 inet static
+	address 172.16.0.103
+	netmask 255.255.255.0
+	gateway 172.16.0.1
+```
+
+### Option B: Runtime Configuration
+
+If you prefer to configure at runtime:
+
+1.  Start the node.
+2.  Right-click -> **Console**.
+3.  Run:
+    ```bash
+    ip addr add 172.16.0.101/24 dev eth0
+    ip route add default via 172.16.0.1
+    ```
+
+---
+
+## Step 5: Running the Delta Software
+
+Once the servers are running and connected:
+
+1.  Open the console of **AI-Server-1**.
+2.  Navigate to the project directory (it's copied into the image):
+    ```bash
+    cd /app
+    ```
+3.  Run the main server:
+    ```bash
+    python src/main_server.py
+    ```
+
+**Note**: Ensure `src/config.py` inside the container points to the correct GNS3 server IP (usually the gateway `172.16.0.1` if running on the host).
+
+---
+
+## Step 6: Connecting to the Network (Data Plane)
+
+To allow the AI servers to sniff traffic or inject packets:
+
+1.  Connect the **second interface (`eth1`)** of the AI Server to a **SPAN/Mirror port** on your distribution switch.
+2.  In the container, bring up the interface in promiscuous mode:
+    ```bash
+    ip link set eth1 up
+    ip link set eth1 promisc on
+    ```
+3.  The Delta Project software will now be able to analyze raw traffic on `eth1`.

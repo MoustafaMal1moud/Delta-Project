@@ -1,0 +1,39 @@
+# ==============================================================================
+# Delta Project - MANIFEST.in
+# Specifies additional files to include in source distributions
+# ==============================================================================
+
+# Documentation
+include README.md
+include LICENSE
+include CHANGELOG.md
+
+# Configuration
+include requirements.txt
+include setup.py
+include setup.cfg
+include pyproject.toml
+
+# Documentation directory
+recursive-include docs *.txt *.md *.rst *.pdf
+
+# Example configurations
+recursive-include examples *.py *.md
+
+# Network topology configurations
+recursive-include topology_configs *.json *.yaml *.yml
+
+# Pre-trained models (if any)
+recursive-include src/models *.pt *.pkl
+
+# Type stubs
+recursive-include src *.pyi
+
+# Exclude development files
+global-exclude __pycache__
+global-exclude *.py[cod]
+global-exclude *.so
+global-exclude .git
+global-exclude .gitignore
+global-exclude .env
+global-exclude *.log
